@@ -14,7 +14,7 @@ import { tones, alpha, glyph, glyphOf, button, segmented, chip, labelChip, blank
 import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, running } from "./lib/status.js";
 import { ago, age, day, duration } from "./lib/time.js";
 import { groupByMilestone } from "./lib/milestones.js";
-import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch } from "./lib/filters.js";
+import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch, compactFilters } from "./lib/filters.js";
 import { locationOf, locationKey, shortPath, repoUrl } from "./lib/location.js";
 import { loadSettings, saveSettings, defaults } from "./lib/settings.js";
 import { createUpdateGate, updateCheck, fetchLatest, localVersion, gearState } from "./lib/update.js";
@@ -69,7 +69,10 @@ export default class GhChecker extends View {
     this.repos = {};          // locationKey -> { slug, at }: the folder's repository, asked of git once
     this.tab = remembered("tab", "issues");
     try { localStorage.removeItem("filters"); } catch { /* no storage */ } // the one global filter set of older versions: filters belong to a repository now
-    this.byRepo = remembered("filtersByRepo", {}); // slug -> { issues, prs, actions }
+    // slug -> { tab: { key: value } }, only the deviations from the defaults. Entries of older versions hold full sets: compact once.
+    const stored = remembered("filtersByRepo", {});
+    this.byRepo = compactFilters(stored);
+    if (JSON.stringify(this.byRepo) !== JSON.stringify(stored)) keep("filtersByRepo", this.byRepo);
     this.query = { issues: "", prs: "" }; this.filtering = remembered("filtering", false);
     this.inputs = {};
     for (const [tab, placeholder] of [["issues", "Filter issues"], ["prs", "Filter pull requests"]]) {
