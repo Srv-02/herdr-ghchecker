@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter } from "../mods/ghchecker/lib/filters.js";
+import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter, pickPatch, applyPick } from "../mods/ghchecker/lib/filters.js";
 
 const ME = "mona";
 const item = (number, login, extra = {}) => ({ number, title: `Item ${number}`, author: { login, ...(extra.bot ? { is_bot: true } : {}) }, labels: [], assignees: [],
@@ -107,4 +107,43 @@ test("filtersFor: defaults are never mutated and unknown keys are ignored", () =
   const saved = withFilter({}, "a/b", "issues", { who: "mine", bogus: 1 });
   assert.equal("bogus" in saved["a/b"].issues, false);
   assert.deepEqual(DEFAULTS, defaults);
+});
+
+// ---- several panel copies share one storage ----
+
+test("pick: a pick for repo A changes A and leaves the shown repo B alone", () => {
+  const saved = { "o/b": { actions: { show: "all", workflow: "Lint" } } };
+  const pick = { kind: "workflow", tab: "actions", value: "CI", repo: "o/a", at: 1 };
+  const next = applyPick(saved, pick);
+  assert.equal(filtersFor(next, "o/a").actions.workflow, "CI");
+  assert.equal(filtersFor(next, "o/b").actions.workflow, "Lint", "B keeps its own workflow");
+  assert.deepEqual(pickPatch(pick), { repo: "o/a", tab: "actions", patch: { workflow: "CI" } });
+});
+
+test("pick: a pick without a repo is ignored", () => {
+  const saved = { "o/b": { issues: { sort: "oldest" } } };
+  for (const pick of [{ kind: "sort", tab: "issues", value: "updated", at: 1 }, { kind: "sort", tab: "issues", value: "updated", repo: null, at: 1 }, null, undefined]) {
+    assert.equal(pickPatch(pick), null);
+    assert.equal(applyPick(saved, pick), saved);
+  }
+});
+
+test("pick: an empty workflow value means all workflows, a sort pick sets the sort", () => {
+  assert.deepEqual(pickPatch({ kind: "workflow", repo: "o/a", value: "" }).patch, { workflow: null });
+  assert.deepEqual(pickPatch({ kind: "sort", tab: "prs", repo: "o/a", value: "oldest" }), { repo: "o/a", tab: "prs", patch: { sort: "oldest" } });
+  assert.equal(pickPatch({ kind: "other", tab: "prs", repo: "o/a", value: "x" }), null);
+});
+
+test("two copies patching in turn lose nothing when each reads the storage first", () => {
+  const store = { map: {} };
+  const read = () => JSON.parse(JSON.stringify(store.map)), write = (m) => { store.map = JSON.parse(JSON.stringify(m)); };
+  let copy1 = read(), copy2 = read(); // both started with an empty map
+  write(withFilter(read(), "o/b", "issues", { who: "mine" }));   // copy 2 patches B
+  write(withFilter(read(), "o/a", "prs", { state: "merged" }));  // copy 1 patches A afterwards
+  assert.equal(filtersFor(store.map, "o/b").issues.who, "mine", "B survives");
+  assert.equal(filtersFor(store.map, "o/a").prs.state, "merged");
+  // the stale way, as before: copy 1 writes its own old map back and loses B
+  const stale = withFilter(copy1, "o/a", "prs", { state: "merged" });
+  assert.equal(filtersFor(stale, "o/b").issues.who, "all", "stale copy would have lost B");
+  void copy2;
 });
