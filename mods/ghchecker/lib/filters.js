@@ -71,6 +71,21 @@ export function withFilter(saved, repo, tab, patch) {
   return { ...map, [repo]: next };
 }
 
+// What a menu pick changes: { repo, tab, patch }, or null. The pick names the repository the menu was opened for, so
+// a copy of the panel that shows another repository does not change that one. A pick without a repository is ignored.
+export function pickPatch(pick) {
+  if (!pick?.repo) return null;
+  if (pick.kind === "sort") return { repo: pick.repo, tab: pick.tab, patch: { sort: pick.value } };
+  if (pick.kind === "workflow") return { repo: pick.repo, tab: "actions", patch: { workflow: pick.value || null } };
+  return null;
+}
+
+// The saved map with a menu pick applied (the map as it was when the pick changes nothing).
+export function applyPick(saved, pick) {
+  const p = pickPatch(pick);
+  return p ? withFilter(saved, p.repo, p.tab, p.patch) : saved;
+}
+
 // The filter button hides the text filter and the sort menu of Issues and PRs (Actions has neither). While they
 // are hidden, it is marked when one of them is set, so nothing filters unnoticed.
 export function hiddenFiltersSet(tab, f = {}, query = "") {

@@ -14,7 +14,7 @@ import { tones, alpha, glyph, glyphOf, button, segmented, chip, labelChip, blank
 import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, running } from "./lib/status.js";
 import { ago, age, day, duration } from "./lib/time.js";
 import { groupByMilestone } from "./lib/milestones.js";
-import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter } from "./lib/filters.js";
+import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch } from "./lib/filters.js";
 import { locationOf, locationKey, shortPath, repoUrl } from "./lib/location.js";
 import { loadSettings, saveSettings, defaults } from "./lib/settings.js";
 import { createUpdateGate, updateCheck, fetchLatest, localVersion, gearState } from "./lib/update.js";
@@ -202,11 +202,12 @@ export default class GhChecker extends View {
   setTab(tab, cx) { this.tab = tab; keep("tab", tab); cx.notify(); }
   // The list filters of the shown repository (the defaults without one). Switching repositories switches them.
   get f() { return filtersFor(this.byRepo, this.shown); }
-  setFilter(tab, patch, cx) {
-    if (!this.shown) return; // nothing to attach a filter to
-    this.byRepo = withFilter(this.byRepo, this.shown, tab, patch);
+  // Other copies of the panel write the same storage, so the map is read fresh before it is patched.
+  setFilter(tab, patch, cx, repo = this.shown) {
+    if (!repo) return; // nothing to attach a filter to
+    this.byRepo = withFilter(remembered("filtersByRepo", {}), repo, tab, patch);
     keep("filtersByRepo", this.byRepo);
-    this.syncStates(cx, [tab]);
+    if (repo === this.shown) this.syncStates(cx, [tab]);
     cx.notify();
   }
   // Fetches the closed or merged list a tab shows now, if the cache does not hold it yet.
@@ -232,7 +233,7 @@ export default class GhChecker extends View {
   }
   // A popup menu under the pointer; the pick comes back through shared "ghchecker.pick".
   openMenu(kind, tab, items, value) {
-    openOverlay({ mod: MOD, kind: "popup", width: 220, height: 12 + items.length * 30, props: { menu: { kind, tab, items, value } } });
+    openOverlay({ mod: MOD, kind: "popup", width: 220, height: 12 + items.length * 30, props: { menu: { kind, tab, items, value, repo: this.shown } } });
   }
 
   // ---- what the lists show ----
@@ -512,7 +513,7 @@ export default class GhChecker extends View {
     return v_flex().id("menu").size_full().p(6).gap(1).bg(t.popover).text_color(t.foreground).text_size(12)
       .children(m.items.map(([value, label]) => h_flex().id(`menu-${value || "all"}`).h(28).flex_none().px(8).gap(8).items_center().rounded(6).cursor_pointer()
         .hover((s) => s.bg(t.hover))
-        .on_click(() => { setShared("ghchecker.pick", { kind: m.kind, tab: m.tab, value, at: Date.now() }); closeOverlay(m.overlay); })
+        .on_click(() => { setShared("ghchecker.pick", { kind: m.kind, tab: m.tab, value, repo: m.repo, at: Date.now() }); closeOverlay(m.overlay); })
         .child(div().w(14).flex_none().child(value === m.value ? glyph("check", 13, t.foreground) : div()))
         .child(div().flex_1().truncate().child(label))));
   }
@@ -528,11 +529,12 @@ export default class GhChecker extends View {
     this.here = null; this.drawnAt = Date.now();
     if (hidden()) { this.away = true; return this.shell(t); }
     const c = tones(t), a = this.account;
+    this.byRepo = remembered("filtersByRepo", {}); // other copies of the panel may have changed it
     const pick = shared("ghchecker.pick");
     if (pick?.at && pick.at !== this.pickedAt) {
       this.pickedAt = pick.at;
-      if (pick.kind === "sort") this.setFilter(pick.tab, { sort: pick.value }, cx);
-      if (pick.kind === "workflow") this.setFilter("actions", { workflow: pick.value || null }, cx);
+      const p = pickPatch(pick); // for the repository the menu was opened for, not the one shown now
+      if (p) this.setFilter(p.tab, p.patch, cx, p.repo);
     }
     if (!a) return this.shell(t).child(this.header(t, c, undefined)).child(blankslate(t, { icon: "spin", title: "Connecting to GitHub…", body: "Reading your gh session." }));
     if (a.state === "missing") return this.shell(t).child(this.header(t, c, undefined)).child(blankslate(t, { icon: "github", title: "GitHub CLI not found", body: "This panel talks to GitHub through gh. Install it and sign in.",
