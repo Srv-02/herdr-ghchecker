@@ -39,6 +39,7 @@ Then click `GitHub` in the tab bar.
 - **Open or Closed**, **All, Mine or External** (opened by someone else, bots left out), sorted by Newest, Oldest or Updated.
 - **Milestones:** one switch groups the list by milestone, each with its due date and progress (`5 / 8 done`); issues without one come last.
 - **Filter** by title, number, author or label.
+- **Filters per repository:** each repository keeps its own state, who, sort and grouping. One you have not touched starts with the defaults.
 
 ![The Issues tab grouped by milestone](screenshots/issues.png)
 

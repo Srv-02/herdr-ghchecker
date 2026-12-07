@@ -53,6 +53,24 @@ export const DEFAULTS = {
   actions: { show: "all", workflow: null },
 };
 
+// The filters of one repository: the defaults with that repository's saved values on top, as a deep copy.
+// `saved` is { [slug]: { issues, prs, actions } }; unknown tabs and keys are ignored.
+export function filtersFor(saved, repo) {
+  const mine = (repo && saved && typeof saved === "object" ? saved[repo] : null) ?? {};
+  return Object.fromEntries(Object.entries(DEFAULTS).map(([tab, base]) => [tab,
+    Object.fromEntries(Object.entries(base).map(([k, v]) => [k, mine[tab]?.[k] !== undefined ? mine[tab][k] : v]))]));
+}
+
+// The saved map with `patch` applied to one tab of one repository. A new map: the input and the other repositories
+// stay as they are. Without a repository (or for an unknown tab) nothing can be saved, so the map comes back as it was.
+export function withFilter(saved, repo, tab, patch) {
+  const map = saved && typeof saved === "object" ? saved : {};
+  if (!repo || !(tab in DEFAULTS)) return map;
+  const next = filtersFor(map, repo);
+  next[tab] = Object.fromEntries(Object.keys(DEFAULTS[tab]).map((k) => [k, patch && k in patch ? patch[k] : next[tab][k]]));
+  return { ...map, [repo]: next };
+}
+
 // The filter button hides the text filter and the sort menu of Issues and PRs (Actions has neither). While they
 // are hidden, it is marked when one of them is set, so nothing filters unnoticed.
 export function hiddenFiltersSet(tab, f = {}, query = "") {
