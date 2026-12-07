@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet } from "../mods/ghchecker/lib/filters.js";
+import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter } from "../mods/ghchecker/lib/filters.js";
 
 const ME = "mona";
 const item = (number, login, extra = {}) => ({ number, title: `Item ${number}`, author: { login, ...(extra.bot ? { is_bot: true } : {}) }, labels: [], assignees: [],
@@ -66,4 +66,45 @@ test("hiddenFiltersSet: the hidden search, sort or workflow menu is set", () => 
   assert.equal(hiddenFiltersSet("actions", { show: "failed", workflow: null }), false);
   assert.equal(hiddenFiltersSet("actions", { show: "all", workflow: "CI" }), false, "the workflow menu is always shown");
   assert.equal(hiddenFiltersSet("unknown", {}, "x"), false);
+});
+
+test("filtersFor: a repository without saved filters gets the defaults", () => {
+  assert.deepEqual(filtersFor({}, "a/b"), DEFAULTS);
+  assert.deepEqual(filtersFor(null, "a/b"), DEFAULTS);
+  assert.deepEqual(filtersFor({ "a/b": { issues: { who: "mine" } } }, "c/d"), DEFAULTS, "unknown repository");
+  assert.deepEqual(filtersFor({ "a/b": { issues: { who: "mine" } } }, null), DEFAULTS, "no repository");
+});
+
+test("filters: two repositories keep separate filters", () => {
+  let saved = withFilter({}, "a/b", "issues", { who: "mine", state: "closed" });
+  saved = withFilter(saved, "c/d", "prs", { who: "review" });
+  assert.deepEqual(filtersFor(saved, "a/b").issues, { ...DEFAULTS.issues, who: "mine", state: "closed" });
+  assert.deepEqual(filtersFor(saved, "a/b").prs, DEFAULTS.prs);
+  assert.deepEqual(filtersFor(saved, "c/d").prs, { ...DEFAULTS.prs, who: "review" });
+  assert.deepEqual(filtersFor(saved, "c/d").issues, DEFAULTS.issues);
+});
+
+test("withFilter: a patch for repository A leaves repository B and the old map alone", () => {
+  const before = withFilter({}, "b/b", "actions", { show: "failed" });
+  const snapshot = JSON.parse(JSON.stringify(before));
+  const after = withFilter(before, "a/a", "issues", { group: true });
+  assert.deepEqual(before, snapshot, "the input is not mutated");
+  assert.deepEqual(after["b/b"], before["b/b"]);
+  assert.equal(filtersFor(after, "a/a").issues.group, true);
+  assert.equal(filtersFor(after, "b/b").issues.group, false);
+  assert.deepEqual(withFilter(before, null, "issues", { group: true }), before, "no repository: nothing is saved");
+  assert.deepEqual(withFilter(before, "a/a", "nope", { x: 1 }), before, "unknown tab");
+});
+
+test("filtersFor: defaults are never mutated and unknown keys are ignored", () => {
+  const defaults = JSON.parse(JSON.stringify(DEFAULTS));
+  const f = filtersFor({ "a/b": { issues: { who: "mine", bogus: 1 }, other: { x: 1 } } }, "a/b");
+  f.issues.who = "external"; f.actions.workflow = "CI";
+  assert.deepEqual(DEFAULTS, defaults);
+  assert.equal("bogus" in f.issues, false);
+  assert.equal("other" in f, false);
+  assert.notEqual(filtersFor({}, "a/b").issues, DEFAULTS.issues, "a copy");
+  const saved = withFilter({}, "a/b", "issues", { who: "mine", bogus: 1 });
+  assert.equal("bogus" in saved["a/b"].issues, false);
+  assert.deepEqual(DEFAULTS, defaults);
 });

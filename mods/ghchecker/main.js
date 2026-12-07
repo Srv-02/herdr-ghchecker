@@ -14,7 +14,7 @@ import { tones, alpha, glyph, glyphOf, button, segmented, chip, labelChip, blank
 import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, running } from "./lib/status.js";
 import { ago, age, day, duration } from "./lib/time.js";
 import { groupByMilestone } from "./lib/milestones.js";
-import { SORTS, DEFAULTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet } from "./lib/filters.js";
+import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter } from "./lib/filters.js";
 import { locationOf, locationKey, shortPath, repoUrl } from "./lib/location.js";
 import { loadSettings, saveSettings, defaults } from "./lib/settings.js";
 import { createUpdateGate, updateCheck, fetchLatest, localVersion, gearState } from "./lib/update.js";
@@ -68,8 +68,8 @@ export default class GhChecker extends View {
     this.settings = defaults(); // ghchecker.json, read again with every full sync (lib/settings.js)
     this.repos = {};          // locationKey -> { slug, at }: the folder's repository, asked of git once
     this.tab = remembered("tab", "issues");
-    const saved = remembered("filters", {});
-    this.f = Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, { ...v, ...(saved[k] ?? {}) }]));
+    try { localStorage.removeItem("filters"); } catch { /* no storage */ } // the one global filter set of older versions: filters belong to a repository now
+    this.byRepo = remembered("filtersByRepo", {}); // slug -> { issues, prs, actions }
     this.query = { issues: "", prs: "" }; this.filtering = remembered("filtering", false);
     this.inputs = {};
     for (const [tab, placeholder] of [["issues", "Filter issues"], ["prs", "Filter pull requests"]]) {
@@ -200,12 +200,21 @@ export default class GhChecker extends View {
 
   setFiltering(on, cx) { this.filtering = on; keep("filtering", on); cx.notify(); }
   setTab(tab, cx) { this.tab = tab; keep("tab", tab); cx.notify(); }
+  // The list filters of the shown repository (the defaults without one). Switching repositories switches them.
+  get f() { return filtersFor(this.byRepo, this.shown); }
   setFilter(tab, patch, cx) {
-    this.f[tab] = { ...this.f[tab], ...patch };
-    keep("filters", this.f);
-    const part = tab === "issues" || tab === "prs" ? `${tab}:${this.f[tab].state}` : null;
-    if (part && this.shown && !(part in this.store.entry(this.shown).data)) this.sync(cx, false, [part]);
+    if (!this.shown) return; // nothing to attach a filter to
+    this.byRepo = withFilter(this.byRepo, this.shown, tab, patch);
+    keep("filtersByRepo", this.byRepo);
+    this.syncStates(cx, [tab]);
     cx.notify();
+  }
+  // Fetches the closed or merged list a tab shows now, if the cache does not hold it yet.
+  syncStates(cx, tabs = ["issues", "prs"]) {
+    if (!this.shown) return;
+    const f = this.f, data = this.store.entry(this.shown).data;
+    const missing = tabs.filter((t) => t === "issues" || t === "prs").map((t) => `${t}:${f[t].state}`).filter((p) => !(p in data));
+    if (missing.length) this.sync(cx, false, missing);
   }
 
   // ---- opening ----
@@ -538,7 +547,7 @@ export default class GhChecker extends View {
       this.shown = repo;
       if (repo) {
         const e = this.store.entry(repo);
-        cx.spawn(async (cx) => { await this.store.read(repo); cx.notify(); if (Date.now() - e.at > FRESH) this.sync(cx); });
+        cx.spawn(async (cx) => { await this.store.read(repo); cx.notify(); if (Date.now() - e.at > FRESH) this.sync(cx); else this.syncStates(cx); });
       }
     }
     const config = shared("ghchecker.config");
