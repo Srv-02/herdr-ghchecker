@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter, pickPatch, applyPick } from "../mods/ghchecker/lib/filters.js";
+import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter, pickPatch, applyPick, compactFilters } from "../mods/ghchecker/lib/filters.js";
 
 const ME = "mona";
 const item = (number, login, extra = {}) => ({ number, title: `Item ${number}`, author: { login, ...(extra.bot ? { is_bot: true } : {}) }, labels: [], assignees: [],
@@ -146,4 +146,53 @@ test("two copies patching in turn lose nothing when each reads the storage first
   const stale = withFilter(copy1, "o/a", "prs", { state: "merged" });
   assert.equal(filtersFor(stale, "o/b").issues.who, "all", "stale copy would have lost B");
   void copy2;
+});
+
+// ---- sparse storage: only the deviations from DEFAULTS are saved ----
+
+test("withFilter: a patch back to the default value removes the value, the tab and the repository", () => {
+  let saved = withFilter({}, "a/b", "issues", { who: "mine" });
+  saved = withFilter(saved, "a/b", "prs", { sort: "oldest" });
+  saved = withFilter(saved, "a/b", "issues", { who: "all" });
+  assert.deepEqual(saved, { "a/b": { prs: { sort: "oldest" } } }, "the empty issues tab is gone");
+  saved = withFilter(saved, "a/b", "prs", { sort: DEFAULTS.prs.sort });
+  assert.deepEqual(saved, {}, "the repository without deviations is gone");
+  const wf = withFilter({}, "a/b", "actions", { workflow: "CI" });
+  assert.deepEqual(wf, { "a/b": { actions: { workflow: "CI" } } });
+  assert.deepEqual(applyPick(wf, { kind: "workflow", repo: "a/b", value: "" }), {}, "all workflows is the default null");
+});
+
+test("withFilter: only values that differ from the defaults are stored", () => {
+  const saved = withFilter({}, "a/b", "issues", { who: "mine", state: "open", group: true, sort: "newest" });
+  assert.deepEqual(saved, { "a/b": { issues: { who: "mine", group: true } } });
+  const more = withFilter(saved, "a/b", "issues", { state: "closed" });
+  assert.deepEqual(more["a/b"].issues, { state: "closed", who: "mine", group: true }, "earlier deviations stay");
+});
+
+test("compactFilters: a full entry from #3 shrinks to its deviations, default-only entries go", () => {
+  const full = { "a/b": { issues: { ...DEFAULTS.issues, who: "mine" }, prs: { ...DEFAULTS.prs }, actions: { ...DEFAULTS.actions } },
+    "c/d": { issues: { ...DEFAULTS.issues }, prs: { ...DEFAULTS.prs }, actions: { ...DEFAULTS.actions } },
+    "e/f": { issues: { who: "mine", bogus: 1 }, nope: { x: 1 }, actions: { show: "failed", workflow: null } },
+    "g/h": null };
+  assert.deepEqual(compactFilters(full), { "a/b": { issues: { who: "mine" } }, "e/f": { issues: { who: "mine" }, actions: { show: "failed" } } });
+  assert.deepEqual(compactFilters(null), {});
+  assert.deepEqual(compactFilters([1]), {});
+  assert.deepEqual(compactFilters(compactFilters(full)), compactFilters(full), "idempotent");
+});
+
+test("filtersFor: a sparse entry yields the full set with the defaults filled in", () => {
+  const f = filtersFor({ "a/b": { issues: { who: "mine" }, actions: { workflow: "CI" } } }, "a/b");
+  assert.deepEqual(f, { issues: { ...DEFAULTS.issues, who: "mine" }, prs: DEFAULTS.prs, actions: { show: "all", workflow: "CI" } });
+});
+
+test("compactFilters and withFilter do not mutate their input", () => {
+  const full = { "a/b": { issues: { ...DEFAULTS.issues, who: "mine" }, prs: { ...DEFAULTS.prs } }, "c/d": { prs: { ...DEFAULTS.prs } } };
+  const snapshot = JSON.parse(JSON.stringify(full));
+  const compact = compactFilters(full);
+  assert.deepEqual(full, snapshot);
+  withFilter(full, "a/b", "issues", { who: "all" });
+  withFilter(full, "c/d", "prs", { who: "mine" });
+  assert.deepEqual(full, snapshot);
+  compact["a/b"].issues.who = "x";
+  assert.deepEqual(full, snapshot, "the result shares nothing with the input");
 });

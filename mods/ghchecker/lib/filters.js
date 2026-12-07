@@ -61,14 +61,35 @@ export function filtersFor(saved, repo) {
     Object.fromEntries(Object.entries(base).map(([k, v]) => [k, mine[tab]?.[k] !== undefined ? mine[tab][k] : v]))]));
 }
 
+// One repository's saved filters reduced to the values that differ from DEFAULTS. Tabs without a deviation are left
+// out, so the result may be {}. Unknown tabs and keys are dropped. A new object, the input stays as it is.
+function sparse(entry) {
+  const out = {};
+  for (const [tab, base] of Object.entries(DEFAULTS)) {
+    const diff = Object.fromEntries(Object.entries(base).filter(([k, v]) => entry?.[tab]?.[k] !== undefined && entry[tab][k] !== v).map(([k]) => [k, entry[tab][k]]));
+    if (Object.keys(diff).length) out[tab] = diff;
+  }
+  return out;
+}
+
+// A whole saved map reduced to the deviations from DEFAULTS: values equal to the default, unknown tabs and keys, and
+// repositories left empty are removed. A new map (also for entries that older versions saved in full); not a map gives {}.
+export function compactFilters(saved) {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+  return Object.fromEntries(Object.entries(saved).map(([repo, entry]) => [repo, sparse(entry)]).filter(([, entry]) => Object.keys(entry).length));
+}
+
 // The saved map with `patch` applied to one tab of one repository. A new map: the input and the other repositories
-// stay as they are. Without a repository (or for an unknown tab) nothing can be saved, so the map comes back as it was.
+// stay as they are. Only values that differ from DEFAULTS are saved; a repository left without any is removed.
+// Without a repository (or for an unknown tab) nothing can be saved, so the map comes back as it was.
 export function withFilter(saved, repo, tab, patch) {
   const map = saved && typeof saved === "object" ? saved : {};
   if (!repo || !(tab in DEFAULTS)) return map;
   const next = filtersFor(map, repo);
   next[tab] = Object.fromEntries(Object.keys(DEFAULTS[tab]).map((k) => [k, patch && k in patch ? patch[k] : next[tab][k]]));
-  return { ...map, [repo]: next };
+  const { [repo]: _old, ...others } = map;
+  const entry = sparse(next);
+  return Object.keys(entry).length ? { ...others, [repo]: entry } : others;
 }
 
 // What a menu pick changes: { repo, tab, patch }, or null. The pick names the repository the menu was opened for, so
