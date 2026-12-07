@@ -16,6 +16,9 @@ export function matches(item, query) {
   return lower(`#${item.number} ${item.title} ${item.author?.login ?? ""} ${(item.labels ?? []).map((l) => l.name).join(" ")}`).includes(q);
 }
 
+// The clear button of the filter field shows while the field holds any text (blanks count: they are still in the way).
+export const clearVisible = (query) => typeof query === "string" && query.length > 0;
+
 // Issues: "mine" means opened by or assigned to the signed-in person, "external" opened by someone else
 // (bots only with external.includeBots, see isExternal in lib/status.js).
 export function filterIssues(items, { query = "", who = "all", sort = "newest" } = {}, me = null, settings = {}) {
