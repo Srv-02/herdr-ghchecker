@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter, pickPatch, applyPick, compactFilters } from "../mods/ghchecker/lib/filters.js";
+import { matches, filterIssues, filterPrs, filterRuns, workflowsOf, SORTS, DEFAULTS, hiddenFiltersSet, filtersFor, withFilter, pickPatch, applyPick, compactFilters, clearVisible } from "../mods/ghchecker/lib/filters.js";
 
 const ME = "mona";
 const item = (number, login, extra = {}) => ({ number, title: `Item ${number}`, author: { login, ...(extra.bot ? { is_bot: true } : {}) }, labels: [], assignees: [],
@@ -195,4 +195,11 @@ test("compactFilters and withFilter do not mutate their input", () => {
   assert.deepEqual(full, snapshot);
   compact["a/b"].issues.who = "x";
   assert.deepEqual(full, snapshot, "the result shares nothing with the input");
+});
+
+test("clearVisible: the clear button shows only while the filter field holds text", () => {
+  assert.equal(clearVisible(""), false);
+  assert.equal(clearVisible(undefined), false);
+  assert.equal(clearVisible("bug"), true);
+  assert.equal(clearVisible(" "), true, "blanks are text too");
 });

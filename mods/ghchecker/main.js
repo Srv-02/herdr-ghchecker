@@ -14,7 +14,7 @@ import { tones, alpha, glyph, glyphOf, button, segmented, chip, labelChip, blank
 import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, running } from "./lib/status.js";
 import { ago, age, day, duration } from "./lib/time.js";
 import { groupByMilestone } from "./lib/milestones.js";
-import { SORTS, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch, compactFilters } from "./lib/filters.js";
+import { SORTS, clearVisible, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch, compactFilters } from "./lib/filters.js";
 import { locationOf, locationKey, shortPath, repoUrl } from "./lib/location.js";
 import { loadSettings, saveSettings, defaults } from "./lib/settings.js";
 import { createUpdateGate, updateCheck, fetchLatest, localVersion, gearState } from "./lib/update.js";
@@ -380,11 +380,25 @@ export default class GhChecker extends View {
       }));
   }
 
+  // Empties the filter text of one tab: the field and the stored query, set directly in case set_value raises no change.
+  clearQuery(tab, cx) {
+    this.inputs[tab].set_value("");
+    this.query[tab] = "";
+    cx.notify();
+  }
+
   filterInput(tab, t, sortKey) {
     return h_flex().gap(6)
       .child(div().id(`filter-${tab}`).flex_1().min_w(0).h(24).px(8).flex().items_center().rounded(6).border_1().border_color(t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(Input.new(this.inputs[tab]).w_full().h_full().text_size(12).text_color(t.foreground)))
+        // Escape in the field clears it, but only while there is text: an empty field leaves the key to whoever else wants it.
+        .on_key_down((e, cx) => { if (e.keystroke === "escape" && clearVisible(this.query[tab])) { this.clearQuery(tab, cx); cx.stop_propagation(); } })
+        .child(Input.new(this.inputs[tab]).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
+        .when(clearVisible(this.query[tab]), (e) => e.child(div().id(`filter-clear-${tab}`).size(16).flex_none().flex().items_center().justify_center().rounded(4)
+          .tooltip("Clear filter").cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.clearQuery(tab, cx))
+          .child(glyph("close", 12, t.muted)))))
       .child(this.dropButton(`sort-${tab}`, SORTS[sortKey]?.label ?? "Newest", t,
         () => this.openMenu("sort", tab, Object.entries(SORTS).map(([k, s]) => [k, s.label]), sortKey)));
   }
