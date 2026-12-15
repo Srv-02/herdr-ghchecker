@@ -10,6 +10,7 @@ import { Store } from "./store.js";
 import { Viewer } from "./viewer.js";
 import { RunView } from "./run.js";
 import { SettingsDialog } from "./settings.js";
+import { Switcher, remember } from "./switcher.js";
 import { tones, alpha, glyph, glyphOf, button, segmented, chip, labelChip, blankslate, openUrl, MONO, CLEAR, GOLD } from "./ui.js";
 import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, running } from "./lib/status.js";
 import { ago, age, day, duration } from "./lib/time.js";
@@ -56,6 +57,7 @@ export default class GhChecker extends View {
     if (p.item) { this.viewer = new Viewer(p.item, p.overlay, cx); return; }
     if (p.run) { this.runView = new RunView(p.run, p.overlay, cx); return; }
     if (p.menu) { this.menu = { ...p.menu, overlay: p.overlay }; return; }
+    if (p.switcher) { this.switcher = new Switcher(p.switcher, p.overlay, cx); return; }
     if (p.settings) { this.dialog = new SettingsDialog(p.overlay, cx); return; }
     if (p.button) {
       // The tab bar restores each space's panel only if it is one of these.
@@ -99,6 +101,7 @@ export default class GhChecker extends View {
         else if (c === "group") this.setFilter("issues", { group: !this.f.issues.group }, cx);
         else if (c === "compact") this.setCompact(!this.compact, cx);
         else if (c === "settings") this.openSettings();
+        else if (c === "switch") this.openSwitcher(cx);
         else if (c === "filter") this.setFiltering(!this.filtering, cx);
         else if (c === "failed") { this.setFilter("actions", { show: "failed" }, cx); this.setTab("actions", cx); }
         cx.notify();
@@ -111,6 +114,13 @@ export default class GhChecker extends View {
 
   // The repository of the focused folder: a slug, null (none), or undefined while git is asked.
   repo(cx) {
+    const pin = this.pinned();
+    if (pin) return pin;
+    return this.hereRepo(cx);
+  }
+  // A repository picked in the switcher (shared "ghchecker.pinned"), else null: follow the focused tab.
+  pinned() { const s = shared("ghchecker.pinned"); return repoUrl(s) ? s : null; }
+  hereRepo(cx) {
     const loc = this.where(), key = locationKey(loc);
     if (!key) return null;
     const known = this.repos[key];
@@ -235,6 +245,10 @@ export default class GhChecker extends View {
     if (this.tab === "actions") this.openRun(rows[0]); else this.openItem(rows[0], this.tab === "prs" ? "pr" : "issue");
   }
   // A popup menu under the pointer; the pick comes back through shared "ghchecker.pick".
+  openSwitcher(cx) {
+    const here = this.hereRepo(cx);
+    openOverlay({ mod: MOD, kind: "popup", width: 340, height: 420, props: { switcher: { pinned: this.pinned(), here: here ?? null } } });
+  }
   openMenu(kind, tab, items, value) {
     openOverlay({ mod: MOD, kind: "popup", width: 220, height: 12 + items.length * 30, props: { menu: { kind, tab, items, value, repo: this.shown } } });
   }
@@ -333,12 +347,16 @@ export default class GhChecker extends View {
     return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
       .child(h_flex().flex_none().gap(7).items_center().font_semibold().child(glyph("github", 14, t.foreground)).child("GitHub"))
       .child(h_flex().flex_1().min_w(0).justify_end().text_size(12).text_color(t.dim)
-        .child(repoUrl(repo)
-          // The name opens the repository on GitHub.
-          ? div().id("repo-link").min_w(0).truncate().cursor_pointer().tooltip("Open on GitHub")
-            .hover((s) => s.underline()).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click(() => openUrl(repoUrl(repo))).child(repo)
-          : div().min_w(0).truncate().child(where ?? "")))
+        // The repository picker, as GitHub's: the name and a chevron; a pinned repository in the foreground color.
+        .child(h_flex().id("repo-switch").min_w(0).h(24).px(6).gap(5).items_center().rounded(6).cursor_pointer()
+          .text_color(this.pinned() ? t.foreground : t.dim)
+          .tooltip(this.pinned() ? "Pinned repository · click to switch" : "Following the focused tab · click to switch")
+          .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.openSwitcher(cx))
+          .child(glyph(this.pinned() ? "repo" : "link", 12, this.pinned() ? t.foreground : t.muted))
+          .child(div().min_w(0).truncate().child(where ?? "Choose a repository"))
+          .child(glyph("chevron-down", 12, t.muted))))
+      .when(Boolean(repoUrl(repo)), (x) => x.child(this.headButton("repo-open", "external", false, false, "Open on GitHub", () => openUrl(repoUrl(repo)), t, c)))
       .when(Boolean(repo), (x) => x
         .child(this.headButton("refresh", "refresh", false, false,
           e?.syncing ? "Syncing…" : failed ? `Sync failed: ${e.error}. Click to try again.` : e?.at ? `Refresh · updated ${ago(new Date(e.at).toISOString())}` : "Refresh",
@@ -541,6 +559,7 @@ export default class GhChecker extends View {
     if (this.viewer) return this.viewer.render(cx);
     if (this.runView) return this.runView.render(cx);
     if (this.menu) return this.renderMenu(t);
+    if (this.switcher) return this.switcher.render(cx);
     if (this.dialog) return this.dialog.render(cx);
     if (this.button) return this.toolbar(t);
     this.here = null; this.drawnAt = Date.now();
@@ -565,6 +584,7 @@ export default class GhChecker extends View {
     if (repo !== this.shown && repo !== undefined) {
       this.shown = repo;
       if (repo) {
+        remember(repo);
         const e = this.store.entry(repo);
         cx.spawn(async (cx) => { await this.store.read(repo); cx.notify(); if (Date.now() - e.at > FRESH) this.sync(cx); else this.syncStates(cx); });
       }
@@ -577,7 +597,8 @@ export default class GhChecker extends View {
 
     if (repo === undefined && !this.shown) return this.shell(t).child(this.header(t, c, undefined)).child(blankslate(t, { icon: "spin", title: "Looking for a repository…" }));
     if (!this.shown) return this.shell(t).child(this.header(t, c, null)).child(blankslate(t, { title: "No repository in this folder",
-      body: "This tab's terminal is in a folder without a GitHub remote. Switch to a tab inside a repository." }));
+      body: "This tab's terminal is in a folder without a GitHub remote. Switch to a tab inside a repository, or pick one.",
+      actions: [button("choose-repo", "Choose a repository", t, (_e, cx) => this.openSwitcher(cx), { icon: "repo" })] }));
     return this.shell(t)
       .child(this.header(t, c, this.shown))
       .child(this.tabs(t, c))
