@@ -5,6 +5,7 @@
 **A slim GitHub panel for the [Herdr app](https://herdr.dev): it follows the focused tab and shows that repository's issues, pull requests and Actions runs.**
 
 - **Follows your tab:** switch tabs and the panel shows that repository at once, from its cache, while it syncs in the background.
+- **Repository switcher:** click the repository name to pick any of your repositories, as on GitHub, and keep it pinned while you work elsewhere.
 - **Issues:** open or closed, all, yours or external, and grouped by milestone with each milestone's progress.
 - **Pull requests:** state, branch, checks and review at a glance, and a merge box that offers only what the repository allows.
 - **Actions:** runs with status, workflow, trigger, branch and time; jobs, steps and the failure log; re-run or cancel.
@@ -76,7 +77,7 @@ Then click `GitHub` in the tab bar.
 
 ### And
 
-- **The header:** the repository name opens it on GitHub; refresh turns while it syncs and turns red when GitHub can't be reached; the funnel shows search and sort.
+- **The header:** the repository name opens the switcher, the arrow beside it opens the repository on GitHub; refresh turns while it syncs and turns red when GitHub can't be reached; the funnel shows search and sort.
 - **Remote terminals:** a tab on an SSH machine shows the repository of its folder there.
 - **No repository here:** a tab outside a GitHub repository shows an empty panel, never the last repository.
 

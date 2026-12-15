@@ -67,7 +67,9 @@ Then click `GitHub` in the tab bar.
 - **Remote terminals:** for a terminal on an SSH machine, `git remote -v` runs on that machine; the GitHub calls still run here.
 - **No repository:** a folder without a GitHub remote shows "No repository in this folder" with the folder in the header. The panel never keeps showing the last repository.
 - A focused mod pane keeps the last folder. A `cd` in the terminal is noticed within 3 seconds.
-- **The repository name** in the header opens `https://github.com/<owner>/<name>` in your browser.
+- **The repository switcher:** the repository name in the header is a button, as on GitHub. It opens a picker with a search field, **Follow focused tab**, your **Recent** repositories and **Your repositories** (the 100 you pushed to last, as owner, collaborator or organization member). Type to filter; Enter takes the first match; type any `owner/name` to open a repository that isn't listed.
+- **Pinned:** a picked repository stays in the panel whatever tab is focused, also after a restart: the header shows a book icon in place of the link icon. **Follow focused tab** in the picker goes back to following.
+- **Open on GitHub:** the arrow button next to the name opens `https://github.com/<owner>/<name>` in your browser.
 
 ### Syncing
 
@@ -132,6 +134,7 @@ The panel takes these commands, for `keys.json` (`"alt-g i": "ghchecker:issues"`
 | `open` | Opens the first row in its overlay |
 | `compact` | Switches between one and two lines per row (the setting Compact rows) |
 | `settings` | Opens the Settings dialog |
+| `switch` | Opens the repository switcher |
 | `filter` | Shows or hides search and sort |
 | `refresh` | Syncs now |
 
