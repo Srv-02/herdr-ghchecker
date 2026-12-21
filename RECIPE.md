@@ -30,7 +30,7 @@ Without a GitHub repository: the header with the folder, then `No repository in 
 
 ## How it behaves
 
-- **Location** (`lib/location.js`): the focused pane's `cwd` and branch, else the space folder; a terminal block `machine/tN` names its machine; a focused mod (pane or block) keeps the last location. `git remote -v` runs in that folder on its machine (`exec(..., { on })`); `origin` on github.com wins, else the first github.com remote. A folder without one shows the empty state, never the last repository; a miss is asked again after 30 s. A 3 s timer notices a `cd`.
+- **Location** (`lib/location.js`): the focused pane's `cwd` and branch, else the space folder; a terminal block `machine/tN` names its machine; a focused mod (pane or block) keeps the last location. `git remote -v` runs in that folder on its machine (`exec(..., { on })`); `origin` on github.com wins, else the first github.com remote. A folder without one shows the empty state, never the last repository; a miss is asked again after 30 s, while the empty state stays (no spinner). A 3 s timer notices a `cd`.
 - **Sync** (`store.js`, `gh.js`): per repository, parts `issues:open`, `prs:open`, `runs`, `milestones`, `info` (default branch, merge methods) and every 10 minutes `stats`; closed or merged lists only while shown. Memory and `appHome()/data/ghchecker/repo-<owner>__<name>.json` (version 1); a switch shows that at once and syncs when older than 15 s. While the panel is shown and the window visible: a full sync every 60 s, the runs every 12 s while one runs. A failed part keeps its last value.
 - **Filters** (`lib/filters.js`): text over number, title, author, labels; Mine = opened by or assigned to you (PRs: opened by you); Review = review requested from you; External = someone else and not a bot (`external.includeBots`, `external.ignoreAuthors`); This branch = the focused terminal's branch. State, who, sort, grouping, Actions filter and workflow are kept per repository in the mod's storage (`filtersByRepo`), only the values that differ from the defaults; a repository without any starts with the defaults. Menu picks carry the repository they were opened for. The text filter, the tab and Search and sort stay global.
 - **Writes**, only on a click: `gh issue|pr comment|close|reopen`, `gh pr merge <n> -R <repo> --squash|--merge|--rebase [--delete-branch]`, `gh run rerun [--failed]`, `gh run cancel`, `gh api -X POST repos/<repo>/actions/runs/<id>/approve`. Then shared `ghchecker.changed` makes the panel sync.
@@ -42,7 +42,7 @@ Without a GitHub repository: the header with the folder, then `No repository in 
 
 ## Built from
 
-Folder `mods/ghchecker/`, `mod.json` `{ "place": "none", "version": "1.1.0" }`.
+Folder `mods/ghchecker/`, `mod.json` `{ "place": "none", "version": "1.1.1" }`.
 
 - **One `View`, roles by props**: none: the panel; `{ button: true }`: the pill (adds `ghchecker` to shared `workspace.panels`); `{ item }`, `{ run }`, `{ settings: true }`, `{ menu }`: the overlays.
 - **Layout blocks**: in a row `tab-bar` (42px) `{ "id": "ghchecker-button", "type": "block", "content": { "mod": "ghchecker", "props": { "button": true } }, "size": { "px": 92 }, "window_drag": true }`; in `panel` > `panel-body` `{ "id": "ghchecker", "type": "block", "content": { "mod": "ghchecker" }, "size": { "weight": 1 }, "min": 120 }`. The pill finds the panel by its mod.
