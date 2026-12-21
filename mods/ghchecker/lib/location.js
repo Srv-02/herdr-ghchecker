@@ -17,6 +17,14 @@ export function locationOf({ spaces, focused, panes }, last = null) {
 // One key per folder and machine, for the cache of folder -> repository. Null without a folder.
 export const locationKey = (loc) => loc?.cwd ? JSON.stringify([loc.on ?? null, loc.cwd]) : null;
 
+// What the cache of folder -> repository says about one folder at `now`: the slug to show (undefined while the
+// folder was never asked) and whether git is asked (again). A miss older than `miss` is asked again, but keeps
+// showing "no repository" meanwhile: a spinner for that check made the panel flicker every `miss`.
+export function knownRepo(known, now, miss) {
+  if (!known) return { slug: undefined, ask: true };
+  return { slug: known.slug, ask: !known.slug && now - known.at >= miss };
+}
+
 // "owner/name" of a github.com remote URL (https, ssh or git@), or null. Only GitHub's own name characters
 // pass: the name goes into gh arguments and API paths.
 // Adapted from herdr-github by alarboulletmarin (MIT), mods/github/gh.js at 75a2b40.
