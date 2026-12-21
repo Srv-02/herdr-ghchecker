@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locationOf, locationKey, slugOf, pickRemote, shortPath, repoUrl } from "../mods/ghchecker/lib/location.js";
+import { locationOf, locationKey, knownRepo, slugOf, pickRemote, shortPath, repoUrl } from "../mods/ghchecker/lib/location.js";
 
 const spaces = [{ id: "s1", active: true, folder: "/Users/mona/git/acme-app", machine: null, branch: "main" }];
 const panes = [
@@ -74,4 +74,20 @@ test("locationOf: a click into a mod block (no pane, no terminal) keeps the last
   const other = [{ id: "s1", active: true, folder: "/Users/mona", machine: null, branch: null }];
   assert.equal(locationOf({ spaces: other, panes, focused: { space: "s1", pane: null, terminal: null, cwd: null } }, last), last);
   assert.equal(locationOf({ spaces: other, panes, focused: { space: "s1", pane: null, terminal: null, cwd: null } }).cwd, "/Users/mona", "no last: the space folder");
+});
+
+test("knownRepo: an unknown folder is asked, nothing is shown yet", () => {
+  assert.deepEqual(knownRepo(undefined, 1000, 30000), { slug: undefined, ask: true });
+});
+
+test("knownRepo: a found repository stays without asking again", () => {
+  assert.deepEqual(knownRepo({ slug: "acme/app", at: 0 }, 999999, 30000), { slug: "acme/app", ask: false });
+});
+
+test("knownRepo: a fresh miss is shown as no repository, without asking", () => {
+  assert.deepEqual(knownRepo({ slug: null, at: 1000 }, 20000, 30000), { slug: null, ask: false });
+});
+
+test("knownRepo: an old miss is asked again, but still shown as no repository (no spinner flicker)", () => {
+  assert.deepEqual(knownRepo({ slug: null, at: 1000 }, 40000, 30000), { slug: null, ask: true });
 });

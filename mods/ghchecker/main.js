@@ -15,7 +15,7 @@ import { issueState, prState, runState, checksSummary, reviewOf, actionsDot, run
 import { ago, age, day, duration } from "./lib/time.js";
 import { groupByMilestone } from "./lib/milestones.js";
 import { SORTS, clearVisible, filterIssues, filterPrs, filterRuns, workflowsOf, hiddenFiltersSet, filtersFor, withFilter, pickPatch, compactFilters } from "./lib/filters.js";
-import { locationOf, locationKey, shortPath, repoUrl } from "./lib/location.js";
+import { locationOf, locationKey, knownRepo, shortPath, repoUrl } from "./lib/location.js";
 import { loadSettings, saveSettings, defaults } from "./lib/settings.js";
 import { createUpdateGate, updateCheck, fetchLatest, localVersion, gearState } from "./lib/update.js";
 import { leaseNext } from "./lib/lease.js";
@@ -109,13 +109,12 @@ export default class GhChecker extends View {
   // ---- where the focused tab is ----
   where() { return (this.here ??= (this.last = locationOf({ spaces: spaces(), focused: focused(), panes: panes() }, this.last))); }
 
-  // The repository of the focused folder: a slug, null (none), or undefined while git is asked.
+  // The repository of the focused folder: a slug, null (none), or undefined while git is asked the first time.
   repo(cx) {
     const loc = this.where(), key = locationKey(loc);
     if (!key) return null;
-    const known = this.repos[key];
-    if (known && (known.slug || Date.now() - known.at < MISS)) return known.slug;
-    if (!this.asking?.[key]) {
+    const { slug, ask } = knownRepo(this.repos[key], Date.now(), MISS);
+    if (ask && !this.asking?.[key]) {
       (this.asking ??= {})[key] = true;
       cx.spawn(async (cx) => {
         const slug = await repoOf(loc.cwd, loc.on);
@@ -123,7 +122,7 @@ export default class GhChecker extends View {
         cx.notify();
       });
     }
-    return known?.slug ?? undefined;
+    return slug;
   }
 
   // ---- syncing ----
